@@ -1,0 +1,808 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>BC557 3D & WebAR Interactive Lab</title>
+<style>
+:root{--bg:#08111f;--panel:#101d30;--line:#263a55;--txt:#eaf2ff;--muted:#9eb0c9;--cyan:#45c8ff;--green:#40d98a;--gold:#ffc44d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:radial-gradient(ellipse at 50% 0%,#1a3452 0%,#08111f 60%);color:var(--txt);font-family:Inter,Segoe UI,Arial,sans-serif;overflow:hidden;user-select:none}
+#app{height:100vh;height:100dvh;display:grid;grid-template-rows:auto 1fr auto}
+header{padding:12px 18px;border-bottom:1px solid #29405d;background:#091525dd;display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:4}
+h1{font-size:clamp(15px,2vw,21px);margin:0;letter-spacing:.04em}
+header p{margin:3px 0 0;color:var(--muted);font-size:12px}
+.tag{font-size:11px;color:#9fe4ff;border:1px solid #276487;background:#10334a;padding:6px 10px;border-radius:20px;white-space:nowrap;font-weight:600}
+main{position:relative;min-height:0;overflow:hidden}
+#view{position:absolute;inset:0;z-index:0}
+#view video{object-fit:cover!important}
+canvas{display:block}
+
+.hud{position:absolute;z-index:2;top:14px;left:14px;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.hud .chip{background:#0b1828d9;border:1px solid #2c4967;border-radius:9px;padding:8px 11px;font-size:12px;color:#dceaff;backdrop-filter:blur(8px)}
+.hud b{color:var(--cyan)}
+.legend{position:absolute;z-index:2;right:14px;top:14px;background:#0b1828d9;border:1px solid #2c4967;border-radius:10px;padding:10px 12px;font-size:11px;color:var(--muted);line-height:1.8;pointer-events:none;backdrop-filter:blur(8px)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+
+.sym{position:absolute;z-index:2;left:14px;top:104px;background:#0b1828d9;border:1px solid #2c4967;border-radius:10px;padding:8px 10px 6px;pointer-events:none;text-align:center;backdrop-filter:blur(8px)}
+.symh{font-size:11px;color:var(--muted);margin-bottom:2px}
+@media(max-width:700px){.sym{display:none}}
+
+/* Panel Kalibrasi Rotasi & Skala AR */
+.ar-panel{position:absolute;z-index:3;right:14px;top:148px;width:236px;background:#0b1828eb;border:1px solid #38bdf877;border-radius:12px;padding:11px 13px;backdrop-filter:blur(10px);box-shadow:0 10px 28px #0007}
+.ar-panel[hidden]{display:none}
+.ar-panel-title{font-size:11px;font-weight:700;color:#dceaff;margin-bottom:8px;line-height:1.35}
+.ar-panel-title span{color:var(--cyan)}
+.ar-row{display:grid;grid-template-columns:28px 1fr 38px;align-items:center;gap:6px;margin-bottom:7px;font-size:11px}
+.ar-row strong{color:var(--cyan)}
+.ar-row span{text-align:right;font-variant-numeric:tabular-nums;color:#cbd5e1}
+.ar-row input[type=range]{width:100%;accent-color:var(--cyan);cursor:pointer;height:5px}
+.ar-panel .mini-btn{width:100%;padding:7px 9px;font-size:11px;margin-top:3px}
+
+/* Banner Panduan Scan AR */
+#arHint{position:absolute;z-index:3;top:14px;left:50%;transform:translateX(-50%);background:#0b1828ee;border:1px solid #45c8ff88;color:#dff4ff;padding:8px 14px;border-radius:999px;font-size:11.5px;font-weight:600;pointer-events:none;white-space:nowrap;box-shadow:0 6px 20px #0006}
+#arHint[hidden]{display:none}
+
+.controls{z-index:3;position:absolute;left:50%;bottom:15px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:8px;width:min(96%,880px)}
+button{border:1px solid #36516f;background:#14263c;color:#eaf4ff;padding:10px 13px;border-radius:9px;font-weight:600;font-size:12px;cursor:pointer;box-shadow:0 4px 15px #0004;transition:.18s;font-family:inherit}
+button:hover:not(:disabled){border-color:var(--cyan);background:#1a3853}
+button.active{background:#07527a;border-color:#45c8ff;color:white}
+button.primary{background:#087b59;border-color:#22b981}
+button.ar-btn{background:#12384d;border-color:#38bdf8;color:#bae6fd}
+button.ar-btn.active{background:#7f1d1d;border-color:#f87171;color:#fecaca}
+button:disabled{opacity:.4;cursor:not-allowed}
+
+footer{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 15px;background:#091525;border-top:1px solid #29405d;color:var(--muted);font-size:11px;z-index:4}
+#status{color:#9ee8c2}#hint{max-width:60%;text-align:right}
+
+/* overlay pemuat / pesan kesalahan */
+#overlay{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;padding:20px;background:#08111fcc;backdrop-filter:blur(4px)}
+#overlay[hidden]{display:none}
+.box{max-width:560px;width:100%;background:#0f1c2f;border:1px solid #2c4967;border-radius:14px;padding:20px 22px;font-size:13px;line-height:1.65;color:#dceaff}
+.box h2{margin:0 0 8px;font-size:16px}.box.err{border-color:#a8434b}.box.err h2{color:#ff8b94}
+.box code{background:#0a1626;border:1px solid #29405d;border-radius:5px;padding:1px 6px;font-size:12px;color:#9fe4ff}
+.box ul{margin:8px 0 12px;padding-left:20px}.box .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.spin{width:26px;height:26px;border:3px solid #2c4967;border-top-color:var(--cyan);border-radius:50%;animation:sp .9s linear infinite;margin-bottom:10px}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
+
+/* callout berbentuk garis penunjuk */
+#callouts{position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden}
+#calSvg{position:absolute;inset:0;width:100%;height:100%}
+.co{position:absolute;left:0;top:0;white-space:nowrap;font-size:11.5px;font-weight:600;line-height:1.25;padding:4px 9px;border-radius:7px;background:#0b1828ee;border:1.5px solid var(--c);color:#f1f6ff;will-change:transform;box-shadow:0 4px 12px #0006}
+
+@media(max-width:680px){
+  header{padding:10px 12px}
+  .tag{display:none}
+  .legend{top:auto;bottom:105px;right:9px;padding:7px;font-size:10px}
+  .hud{top:9px;left:9px}
+  .hud .chip{font-size:10px;padding:6px 8px}
+  .ar-panel{top:68px;right:9px;width:205px;padding:9px 10px}
+  #arHint{top:auto;bottom:105px;font-size:10px;padding:6px 10px;white-space:normal;text-align:center;max-width:92%}
+  .controls{bottom:10px;gap:6px}
+  button{padding:8px 10px;font-size:11px}
+  footer{font-size:10px}
+  #hint{max-width:50%}
+  .co{font-size:10px;padding:3px 6px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+ <div><h1>BC557 · PNP TRANSISTOR LAB</h1><p>Model 3D interaktif • struktur fisik • simulasi arus • bedah casing • WebAR</p></div>
+ <span class="tag" id="modeTag">MODE PEMBELAJARAN 3D</span>
+</header>
+<main>
+ <div id="view"></div>
+ <div id="callouts"><svg id="calSvg"></svg></div>
+ <div class="sym" id="symCard"><div class="symh">Simbol transistor PNP</div>
+  <svg viewBox="0 0 120 120" width="104" height="104" aria-label="Simbol PNP">
+   <g stroke="#eaf2ff" stroke-width="3" fill="none" stroke-linecap="round">
+    <line x1="12" y1="60" x2="46" y2="60"/><line x1="46" y1="34" x2="46" y2="86"/>
+    <line x1="46" y1="50" x2="86" y2="26"/><line x1="86" y1="26" x2="86" y2="8"/>
+    <line x1="46" y1="70" x2="86" y2="94"/><line x1="86" y1="94" x2="86" y2="112"/>
+   </g>
+   <polygon points="47.5,49.1 57.9,48.2 53.3,40.4" fill="#eaf2ff"/>
+   <g font-size="14" font-weight="700" fill="#9fe4ff" font-family="Arial"><text x="94" y="18">E</text><text x="94" y="112">C</text><text x="2" y="52">B</text></g>
+  </svg></div>
+ <div class="hud">
+  <div class="chip"><b>BC557</b> · Silicon PNP · TO-92</div>
+  <div class="chip" id="modeLabel">Tampilan: casing tertutup</div>
+ </div>
+ <div id="arHint" hidden>Arahkan kamera ke Target Marker QR Transistor PNP</div>
+ <div class="legend" id="legendBox">
+  <div><span class="dot" style="background:#48aaff"></span>Emitter (E)</div>
+  <div><span class="dot" style="background:#40d978"></span>Base (B)</div>
+  <div><span class="dot" style="background:#ff535d"></span>Collector (C)</div>
+  <div><span class="dot" style="background:#ffc44d"></span>Kawat bond emas</div>
+  <div><span class="dot" style="background:#9b5de5"></span>Lapisan epoxy</div>
+ </div>
+
+ <!-- Panel Kalibrasi Rotasi XYZ & Skala saat Mode AR Aktif -->
+ <aside class="ar-panel" id="arPanel" hidden>
+  <div class="ar-panel-title"><span>ROTASI MODEL AR</span> — atur arah di atas marker</div>
+  <div class="ar-row"><strong>X</strong><input id="rotX" type="range" min="-180" max="180" value="0" step="1"><span id="rotXVal">0°</span></div>
+  <div class="ar-row"><strong>Y</strong><input id="rotY" type="range" min="-180" max="180" value="0" step="1"><span id="rotYVal">0°</span></div>
+  <div class="ar-row"><strong>Z</strong><input id="rotZ" type="range" min="-180" max="180" value="0" step="1"><span id="rotZVal">0°</span></div>
+  <div class="ar-row"><strong>Skala</strong><input id="arScale" type="range" min="40" max="220" value="100" step="5"><span id="arScaleVal">100%</span></div>
+  <button class="mini-btn" id="resetRot">Reset rotasi XYZ</button>
+ </aside>
+
+ <div class="controls">
+  <button id="reset" disabled>⟲ Reset tampilan</button>
+  <button id="transparent" disabled>◉ Transparansi</button>
+  <button id="current" disabled>ϟ Aliran arus</button>
+  <button id="open" class="primary" disabled>⇔ Bedah casing</button>
+  <button id="zoom" disabled>🔍 Zoom die</button>
+  <button id="labels" disabled>Label: ON</button>
+  <button id="arBtn" class="ar-btn" disabled>⌖ Mulai AR</button>
+ </div>
+
+ <div id="overlay">
+  <div class="box" id="loadBox"><div class="spin"></div><b>Memuat mesin 3D…</b><br><span id="loadMsg">Menghubungi server library Three.js</span></div>
+  <div class="box err" id="errBox" hidden></div>
+ </div>
+</main>
+<footer><span id="status">● Memuat…</span><span id="hint">Drag: putar · Scroll/pinch: zoom · Geser dua jari: pan</span></footer>
+</div>
+<noscript><div style="position:fixed;inset:0;background:#08111f;color:#fff;padding:30px;z-index:99">JavaScript harus aktif untuk menjalankan model 3D ini.</div></noscript>
+
+<!-- ============ 1) PEMUAT ============ -->
+<script>
+(function(){
+  var VER='0.160.0';
+  var CDNS=[
+    ['jsDelivr','https://cdn.jsdelivr.net/npm/three@'+VER+'/'],
+    ['unpkg','https://unpkg.com/three@'+VER+'/'],
+    ['jsDelivr (Fastly)','https://fastly.jsdelivr.net/npm/three@'+VER+'/'],
+    ['jsDelivr (Gcore)','https://gcore.jsdelivr.net/npm/three@'+VER+'/']
+  ];
+  var $=function(id){return document.getElementById(id)};
+  var failed=false, started=false;
+
+  function showError(title,html){
+    if(failed) return; failed=true;
+    $('loadBox').hidden=true;
+    var e=$('errBox'); e.hidden=false;
+    e.innerHTML='<h2>'+title+'</h2>'+html+'<div class="row"><button onclick="location.reload()">⟲ Coba lagi</button></div>';
+    $('overlay').hidden=false;
+    $('status').textContent='● Gagal memuat';
+    $('status').style.color='#ff8b94';
+  }
+  window.__labFail=showError;
+
+  window.addEventListener('error',function(ev){
+    if(window.__labReady) return;
+    showError('Terjadi kesalahan saat menjalankan skrip','<p><code>'+String(ev.message||'error tidak diketahui').replace(/</g,'&lt;')+'</code></p>');
+  });
+  window.addEventListener('unhandledrejection',function(ev){
+    if(window.__labReady) return;
+    var m=(ev.reason&&ev.reason.message)||String(ev.reason);
+    showError('Library 3D gagal dimuat','<p><code>'+m.replace(/</g,'&lt;')+'</code></p>');
+  });
+
+  if(!(window.HTMLScriptElement&&HTMLScriptElement.supports&&HTMLScriptElement.supports('importmap'))){
+    showError('Browser terlalu lama','<p>Model ini memerlukan Chrome/Edge versi 96 ke atas. Perbarui browser Anda.</p>'); return;
+  }
+  try{
+    var c=document.createElement('canvas');
+    if(!(c.getContext('webgl2')||c.getContext('webgl'))) throw 0;
+  }catch(_){
+    showError('WebGL tidak aktif','<p>Browser tidak bisa membuat konteks WebGL. Aktifkan akselerasi grafis pada pengaturan browser.</p>'); return;
+  }
+
+  function probe(base){
+    var ctl=new AbortController(), t=setTimeout(function(){ctl.abort()},12000);
+    return fetch(base+'build/three.module.js',{mode:'cors',signal:ctl.signal}).then(function(r){
+      clearTimeout(t); if(!r.ok) throw new Error('HTTP '+r.status); return r.text();
+    }).then(function(src){
+      if(src.length<10000) throw new Error('file tidak lengkap');
+      return fetch(base+'examples/jsm/controls/OrbitControls.js',{mode:'cors'}).then(function(r){if(!r.ok) throw new Error('OrbitControls HTTP '+r.status)});
+    }).catch(function(e){clearTimeout(t);throw e});
+  }
+
+  function tryNext(i,errs){
+    if(i>=CDNS.length){
+      showError('Library Three.js tidak bisa diunduh',
+        '<p>Semua server CDN gagal dihubungi:</p><ul>'+errs.map(function(x){return '<li>'+x+'</li>'}).join('')+'</ul>');
+      return;
+    }
+    var name=CDNS[i][0], base=CDNS[i][1];
+    $('loadMsg').textContent='Mengunduh Three.js dari '+name+'…';
+    probe(base).then(function(){ boot(base); }).catch(function(e){
+      errs.push(name+': '+(e&&e.name==='AbortError'?'timeout':(e&&e.message)||e));
+      tryNext(i+1,errs);
+    });
+  }
+
+  function boot(base){
+    if(started) return; started=true;
+    var im=document.createElement('script'); im.type='importmap';
+    im.textContent=JSON.stringify({
+      imports:{
+        'three':base+'build/three.module.js',
+        'three/addons/':base+'examples/jsm/',
+        'mindar-image-three':'https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js'
+      }
+    });
+    document.head.appendChild(im);
+    var m=document.createElement('script'); m.type='module';
+    m.textContent=document.getElementById('main-src').textContent;
+    document.body.appendChild(m);
+    setTimeout(function(){ if(!window.__labReady) showError('Waktu muat habis','<p>Skrip 3D tidak selesai dimuat.</p>'); },20000);
+  }
+
+  tryNext(0,[]);
+})();
+</script>
+
+<!-- ============ 2) KODE UTAMA BC557 3D + WEBAR ============ -->
+<script type="text/plain" id="main-src">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+
+const $=id=>document.getElementById(id);
+const host=$('view');
+const VW=()=>Math.max(1,host.clientWidth), VH=()=>Math.max(1,host.clientHeight);
+let seed=11; const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+
+// ================= Renderer, kamera, kontrol =================
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x0a1626);
+const camera=new THREE.PerspectiveCamera(36,VW()/VH(),.05,120);
+const HOME_CAM=[5.6,4.6,9.4], HOME_TGT=[0,2.75,0];
+camera.position.set(...HOME_CAM);
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2)); renderer.setSize(VW(),VH());
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.05;
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.localClippingEnabled=true;
+host.appendChild(renderer.domElement);
+
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true; controls.dampingFactor=.06; controls.target.set(...HOME_TGT);
+controls.minDistance=.7; controls.maxDistance=22; controls.maxPolarAngle=Math.PI*.495;
+controls.update();
+
+// ================= Pencahayaan + environment map =================
+let envOK=false, envTex=null;
+try{
+  const {RoomEnvironment}=await import('three/addons/environments/RoomEnvironment.js');
+  const pm=new THREE.PMREMGenerator(renderer);
+  envTex=pm.fromScene(new RoomEnvironment(renderer),0.04).texture;
+  scene.environment=envTex;
+  pm.dispose(); envOK=true;
+}catch(e){console.warn('[BC557 Lab] environment map tidak tersedia',e);}
+
+scene.add(new THREE.HemisphereLight(0xbad9ff,0x172235,envOK?.45:1.8));
+const key=new THREE.DirectionalLight(0xffffff,envOK?2.6:3.2);
+key.position.set(4.5,8,6.5); key.target.position.set(0,2.6,0); scene.add(key,key.target);
+key.castShadow=true; key.shadow.mapSize.set(2048,2048);
+Object.assign(key.shadow.camera,{left:-6,right:6,top:7,bottom:-3,near:1,far:24});
+key.shadow.camera.updateProjectionMatrix();
+key.shadow.bias=-.0004; key.shadow.normalBias=.02;
+const rim=new THREE.DirectionalLight(0x4abaff,2.0);rim.position.set(-6,4,-5);scene.add(rim);
+const warm=new THREE.PointLight(0xffc77a,envOK?18:40,16);warm.position.set(-1.5,4,5);scene.add(warm);
+
+const floor=new THREE.Mesh(new THREE.CircleGeometry(9,96),new THREE.MeshStandardMaterial({color:0x121f31,roughness:.55,metalness:.15}));
+floor.rotation.x=-Math.PI/2;floor.position.y=-.01;floor.receiveShadow=true;scene.add(floor);
+const grid=new THREE.GridHelper(18,36,0x28405b,0x1b2d43);grid.position.y=.002;grid.material.transparent=true;grid.material.opacity=.55;scene.add(grid);
+
+const arPivot=new THREE.Group();
+scene.add(arPivot);
+const root=new THREE.Group();
+arPivot.add(root);
+
+// ================= Dimensi =================
+const R=1.0, ZF=.40, BS=.07, BT=.12;
+const RR=R+BS, ZFF=ZF+BS;
+const BODY_H=2.1, BODY_BOT=3.0, BODY_YC=BODY_BOT+BODY_H/2;
+const ZCUT=.28, ZGEL=.16, LF_Z=-.10, ZFLOOR=-.165;
+const LX=[-.56,0,.55]; // kaki C, B, E
+
+// ================= Material =================
+const metalMat=new THREE.MeshStandardMaterial({color:0xd3d8dd,metalness:.95,roughness:.3});
+const solderMat=new THREE.MeshStandardMaterial({color:0xbfc4c9,metalness:1,roughness:.38});
+const goldMat=new THREE.MeshStandardMaterial({color:0xe2aa30,metalness:1,roughness:.22});
+const siliconMat=new THREE.MeshStandardMaterial({color:0x56616d,metalness:.6,roughness:.35});
+const attachMat=new THREE.MeshStandardMaterial({color:0xb9964a,metalness:.65,roughness:.42});
+const ringMat=new THREE.MeshPhysicalMaterial({color:0x101216,roughness:.5,clearcoat:.25,clearcoatRoughness:.4});
+const lumpMat=new THREE.MeshStandardMaterial({color:0x2a2016,roughness:.55,metalness:.15});
+const gelMat=new THREE.MeshPhysicalMaterial({color:0x1b1209,transparent:true,opacity:.26,roughness:.1,metalness:0,clearcoat:1,clearcoatRoughness:.08,depthWrite:false});
+const epoxy=(side,planes)=>new THREE.MeshPhysicalMaterial({color:0x17181c,roughness:.42,metalness:0,clearcoat:.35,clearcoatRoughness:.34,side,clippingPlanes:planes,clipShadows:true});
+const glass=planes=>new THREE.MeshPhysicalMaterial({color:0x7da2c8,roughness:.15,metalness:0,transparent:true,opacity:.17,depthWrite:false,side:THREE.DoubleSide,clippingPlanes:planes,clipShadows:true});
+
+// ================= Casing TO-92 =================
+function dShape(){
+  const hw=Math.sqrt(R*R-ZF*ZF), a0=Math.atan2(-ZF,hw), a1=Math.PI-a0;
+  const s=new THREE.Shape();
+  s.moveTo(-hw,-ZF); s.lineTo(hw,-ZF);
+  s.absarc(0,0,R,a0,a1,false);
+  s.closePath(); return s;
+}
+const extDepth=BODY_H-2*BT;
+const bodyGeo=new THREE.ExtrudeGeometry(dShape(),{depth:extDepth,bevelEnabled:true,bevelThickness:BT,bevelSize:BS,bevelOffset:0,bevelSegments:6,curveSegments:64,steps:1});
+bodyGeo.translate(0,0,-extDepth/2);
+bodyGeo.rotateX(-Math.PI/2);
+bodyGeo.translate(0,BODY_YC,0);
+
+// Bidang potong lokal disinkronkan ke ruang dunia setiap frame (agar bedah casing berfungsi normal di AR)
+const shellPlaneLocal=new THREE.Plane(new THREE.Vector3(0,0,-1),ZCUT);
+const shellPlane=shellPlaneLocal.clone();
+const lidPlaneLocal=new THREE.Plane(new THREE.Vector3(0,0,1),-ZCUT);
+const lidPlane=lidPlaneLocal.clone();
+
+const MATS={
+  solid:[epoxy(THREE.FrontSide,null),glass(null)],
+  shell:[epoxy(THREE.DoubleSide,[shellPlane]),glass([shellPlane])],
+  lid:[epoxy(THREE.DoubleSide,[lidPlane]),glass([lidPlane])]
+};
+const solid=new THREE.Mesh(bodyGeo,MATS.solid[0]);
+const shell=new THREE.Mesh(bodyGeo,MATS.shell[0]);
+const HX=Math.sqrt(RR*RR-ZCUT*ZCUT);
+const lidPivot=new THREE.Group();lidPivot.position.set(-HX,0,ZCUT);
+const lid=new THREE.Mesh(bodyGeo,MATS.lid[0]);lid.position.set(HX,0,-ZCUT);lidPivot.add(lid);
+[solid,shell,lid].forEach(m=>{m.castShadow=true;});
+root.add(solid,shell,lidPivot);
+
+// Cetakan laser "BC557 / B 133"
+function printTexture(){
+  const c=document.createElement('canvas');c.width=1024;c.height=1024;const x=c.getContext('2d');
+  x.textAlign='left';x.textBaseline='middle';x.fillStyle='#b9bcc2';
+  x.font='bold 250px "Arial Narrow",Arial,sans-serif';x.fillText('BC557',130,400);
+  x.font='bold 235px "Arial Narrow",Arial,sans-serif';x.fillText('B 133',150,690);
+  x.globalCompositeOperation='destination-out';
+  for(let i=0;i<1500;i++){x.globalAlpha=.25+rnd()*.5;x.beginPath();x.arc(rnd()*1024,rnd()*1024,.8+rnd()*2.6,0,6.283);x.fill();}
+  x.globalAlpha=1;x.globalCompositeOperation='source-over';
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;
+}
+const printMat=new THREE.MeshStandardMaterial({map:printTexture(),transparent:true,roughness:.6,metalness:0,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
+const printGeo=new THREE.PlaneGeometry(1.5,1.5);
+const printSolid=new THREE.Mesh(printGeo,printMat);printSolid.position.set(0,BODY_YC,ZFF+.002);solid.add(printSolid);
+const printLid=new THREE.Mesh(printGeo,printMat);printLid.position.set(0,BODY_YC,ZFF+.002);lid.add(printLid);
+
+// ===== Penampang belahan =====
+function rrect(w,h,r,path){
+  const x=-w/2,y=-h/2;
+  path.moveTo(x+r,y);path.lineTo(x+w-r,y);path.quadraticCurveTo(x+w,y,x+w,y+r);
+  path.lineTo(x+w,y+h-r);path.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  path.lineTo(x+r,y+h);path.quadraticCurveTo(x,y+h,x,y+h-r);
+  path.lineTo(x,y+r);path.quadraticCurveTo(x,y,x+r,y);
+  return path;
+}
+const cutW=2*Math.sqrt(RR*RR-ZCUT*ZCUT)-.004;
+const ringShape=rrect(cutW,BODY_H-.004,.11,new THREE.Shape());
+ringShape.holes.push(rrect(cutW-.30,BODY_H-.32,.08,new THREE.Path()));
+const ring=new THREE.Mesh(new THREE.ShapeGeometry(ringShape,16),ringMat);
+ring.position.set(0,BODY_YC,ZCUT);root.add(ring);
+const gelW=2*Math.sqrt(RR*RR-ZGEL*ZGEL)-.03;
+const gel=new THREE.Mesh(new THREE.ShapeGeometry(rrect(gelW,BODY_H-.14,.1,new THREE.Shape()),16),gelMat);
+gel.position.set(0,BODY_YC,ZGEL);gel.renderOrder=3;root.add(gel);
+
+// ===== Lapisan epoxy dalam =====
+function grimeTexture(){
+  const S=512,c=document.createElement('canvas');c.width=c.height=S;const x=c.getContext('2d');
+  x.fillStyle='#1c1610';x.fillRect(0,0,S,S);
+  const pal=['#2c2218','#0e0b07','#3b3025','#4c4435','#6a5a26','#8a8478','#241c13'];
+  for(let i=0;i<420;i++){x.globalAlpha=.25+rnd()*.5;x.fillStyle=pal[(rnd()*pal.length)|0];x.beginPath();x.ellipse(rnd()*S,rnd()*S,3+rnd()*26,3+rnd()*18,rnd()*3.14,0,6.283);x.fill();}
+  for(let i=0;i<4000;i++){x.fillStyle=rnd()>.8?'#b9b2a2':'#0a0806';x.globalAlpha=.15+rnd()*.35;x.fillRect(rnd()*S,rnd()*S,1+rnd()*2,1+rnd()*2);}
+  x.globalAlpha=1;
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;return t;
+}
+const grime=grimeTexture();
+const floorW=2*Math.sqrt(RR*RR-ZFLOOR*ZFLOOR)-.03;
+const resFloor=new THREE.Mesh(new THREE.PlaneGeometry(floorW,BODY_H-.14),new THREE.MeshStandardMaterial({map:grime,bumpMap:grime,bumpScale:1.5,roughness:.7,metalness:.2}));
+resFloor.position.set(0,BODY_YC,ZFLOOR);root.add(resFloor);
+function lump(x,y,z,r,mat=lumpMat){const m=new THREE.Mesh(new THREE.SphereGeometry(r,14,10),mat);m.position.set(x,y,z);m.scale.set(1.3,1,.6);root.add(m);return m;}
+for(let i=0;i<6;i++){lump(-.86+rnd()*.08,3.3+i*.27+rnd()*.1,-.13+rnd()*.04,.05+rnd()*.045);lump(.80+rnd()*.08,3.3+i*.27+rnd()*.1,-.13+rnd()*.04,.05+rnd()*.045);}
+for(let i=0;i<7;i++) lump(-.7+i*.23+rnd()*.06,4.84+rnd()*.07,-.12,.04+rnd()*.04);
+const EPOXY_LUMP=lump(.84,4.62,-.10,.1);
+for(let i=0;i<10;i++) lump(-.4+rnd()*.8,3.2+rnd()*.12,-.12+rnd()*.03,.022+rnd()*.025,solderMat);
+
+// ===== Lead frame =====
+const COMMON=[[.043,0],[.043,1.5],[.085,1.58],[.085,1.68],[.06,1.76],[.06,2.0]];
+function leadMesh(xc,pts){
+  const s=new THREE.Shape();
+  s.moveTo(xc-pts[0][0],pts[0][1]);s.lineTo(xc+pts[0][0],pts[0][1]);
+  for(let i=1;i<pts.length;i++) s.lineTo(xc+pts[i][0],pts[i][1]);
+  for(let i=pts.length-1;i>=0;i--) s.lineTo(xc-pts[i][0],pts[i][1]);
+  s.closePath();
+  const g=new THREE.ExtrudeGeometry(s,{depth:.08,bevelEnabled:true,bevelThickness:.01,bevelSize:.01,bevelSegments:2});
+  g.translate(0,0,-.04);
+  const m=new THREE.Mesh(g,metalMat);m.position.z=LF_Z;m.castShadow=true;root.add(m);return m;
+}
+leadMesh(LX[0],COMMON.concat([[.06,3.45],[.15,3.55],[.15,3.85],[.11,3.93]]));
+leadMesh(LX[1],COMMON.concat([[.06,3.90],[.31,3.98],[.31,4.72],[.27,4.78]]));
+leadMesh(LX[2],COMMON.concat([[.06,3.55],[.15,3.65],[.15,3.95],[.11,4.03]]));
+LX.forEach((x,i)=>{
+  const b=new THREE.Mesh(new THREE.SphereGeometry(.085,16,12),solderMat);b.position.set(x,3.14,-.09);b.scale.set(1,1.3,.8);root.add(b);
+  const g=new THREE.Mesh(new THREE.SphereGeometry(.045,12,10),goldMat);g.position.set(x+(i%2?-.03:.03),3.26,-.08);g.scale.set(1,1.2,.6);root.add(g);
+});
+
+// ================= Chip silikon PNP =================
+const DIE=[0,4.42], DW=.5, DH=.44;
+const att=new THREE.Mesh(new THREE.BoxGeometry(.58,.52,.012),attachMat);att.position.set(DIE[0],DIE[1],-.042);root.add(att);
+const die=new THREE.Mesh(new THREE.BoxGeometry(DW,DH,.07),siliconMat);die.position.set(DIE[0],DIE[1],-.001);root.add(die);
+function dieTexture(){
+  const S=512,c=document.createElement('canvas');c.width=c.height=S;const x=c.getContext('2d');
+  x.fillStyle='#46515c';x.fillRect(0,0,S,S);
+  x.strokeStyle='#aab5c1';x.lineWidth=18;x.strokeRect(12,12,S-24,S-24);
+  x.strokeStyle='#707d8a';x.lineWidth=6;x.strokeRect(44,44,S-88,S-88);
+  x.fillStyle='#9ea9b5';x.fillRect(.12*S,.08*S,.76*S,.50*S);
+  x.fillStyle='#59646f';x.fillRect(.22*S,.16*S,.56*S,.34*S);
+  x.fillStyle='#8c98a4';for(let i=0;i<4;i++)x.fillRect(.24*S,(.20+i*.075)*S,.52*S,.03*S);
+  x.fillStyle='#d3dae2';
+  x.fillRect(.16*S-32,.85*S-32,64,64);
+  x.fillRect(.62*S-32,.85*S-32,64,64);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;
+}
+const dieTop=new THREE.Mesh(new THREE.PlaneGeometry(DW,DH),new THREE.MeshStandardMaterial({map:dieTexture(),metalness:.5,roughness:.35}));
+dieTop.position.set(DIE[0],DIE[1],.0345);root.add(dieTop);
+const dpx=u=>DIE[0]-DW/2+DW*u, dpy=v=>DIE[1]-DH/2+DH*v;
+
+// ================= Kawat bond emas (3 kawat: C, B, E) =================
+function arcPoints(S,E,peak){
+  const pts=[];for(let i=0;i<=4;i++){const t=i/4;pts.push([S[0]+(E[0]-S[0])*t,S[1]+(E[1]-S[1])*t,S[2]+(E[2]-S[2])*t+peak*Math.sin(Math.PI*t)]);}
+  return pts;
+}
+const tubeAt=(pts,r,mat)=>{
+  const curve=new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p)),false,'centripetal');
+  const m=new THREE.Mesh(new THREE.TubeGeometry(curve,48,r,8,false),mat);root.add(m);return m;
+};
+const ballGeo=new THREE.SphereGeometry(.032,16,12);
+function bond(S,E,peak){
+  tubeAt(arcPoints(S,E,peak),.0125,goldMat);
+  const b=new THREE.Mesh(ballGeo,goldMat);b.position.set(...S);b.scale.set(1,1,.7);root.add(b);
+  const st=new THREE.Mesh(ballGeo,goldMat);st.position.set(...E);st.scale.set(1.2,.9,.4);root.add(st);
+}
+const D_C=[dpx(.16),dpy(.15),.045], D_B=[dpx(.62),dpy(.15),.045], D_E=[dpx(.85),dpy(.66),.045];
+const PAD_C=[LX[0],3.78,-.042], PAD_B=[.12,4.03,-.042], PAD_E=[LX[2],3.83,-.042];
+bond(D_C,PAD_C,.09);
+bond(D_B,PAD_B,.05);
+bond(D_E,PAD_E,.09);
+
+// ================= Aliran arus PNP (simbolik): Emitter → Collector, arus basis keluar dari Base =================
+const currentGroup=new THREE.Group();root.add(currentGroup);
+const flowPaths=[
+ [[LX[2],.3,0],[LX[2],2.2,0],[LX[2],3.5,0],[LX[2],3.83,.02],[.42,4.2,.08],[D_E[0],D_E[1],.07],[0,4.40,.06],[D_C[0],D_C[1],.07],[-.4,4.05,.07],[LX[0],3.78,0],[LX[0],3.0,0],[LX[0],.3,0]],
+ [[D_B[0],D_B[1],.07],[.1,4.14,.06],[LX[1],3.95,0],[LX[1],3.0,0],[LX[1],.3,0]]
+];
+const beadGeo=new THREE.SphereGeometry(.05,14,14);
+const beadMats=[new THREE.MeshBasicMaterial({color:0x45c8ff}),new THREE.MeshBasicMaterial({color:0xffc44d})];
+const beads=[];
+flowPaths.forEach((pts,idx)=>{
+ const curve=new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p)),false,'centripetal');
+ const n=idx===0?10:6;
+ for(let j=0;j<n;j++){const bead=new THREE.Mesh(beadGeo,beadMats[idx]);currentGroup.add(bead);beads.push({bead,curve,offset:j/n});}
+});
+currentGroup.visible=false;
+
+// ================= Callout (Sinkron koordinat lokal -> dunia di 3D & AR) =================
+const svg=$('calSvg'), NS='http://www.w3.org/2000/svg';
+const wireMid=[(D_C[0]+PAD_C[0])/2,(D_C[1]+PAD_C[1])/2,.08];
+const CO=[
+ {t:'Collector (C)',c:'#ff535d',a:[LX[0],.35,LF_Z],o:[-88,42],g:'leg'},
+ {t:'Base (B)',c:'#40d978',a:[LX[1],.35,LF_Z],o:[0,68],g:'leg'},
+ {t:'Emitter (E)',c:'#48aaff',a:[LX[2],.35,LF_Z],o:[88,42],g:'leg'},
+ {t:'Kapsul epoksi (pelindung)',c:'#c7d2e0',a:[.55,BODY_BOT+BODY_H-.12,-.2],o:[145,-48],g:'case'},
+ {t:'Chip silikon (struktur PNP)',c:'#ffffff',a:[.08,4.5,.04],o:[150,-88],g:'inner'},
+ {t:'Kawat emas (bonding wire)',c:'#ffc44d',a:wireMid,o:[-145,-20],g:'inner'},
+ {t:'Lapisan epoxy',c:'#9b5de5',a:[EPOXY_LUMP.position.x,EPOXY_LUMP.position.y,EPOXY_LUMP.position.z],o:[145,-16],g:'inner'},
+ {t:'Perekat die',c:'#d9b45a',a:[-.28,4.2,-.04],o:[-145,45],g:'inner'},
+ {t:'Pad lead frame (E)',c:'#d9dee4',a:[LX[2],3.78,-.05],o:[145,45],g:'inner'},
+ {t:'Emitter (E)',c:'#48aaff',a:[dpx(.5),dpy(.67),.04],o:[0,-68],g:'die'},
+ {t:'Collector (C)',c:'#ff535d',a:[D_C[0],D_C[1],.04],o:[-95,62],g:'die'},
+ {t:'Base (B)',c:'#40d978',a:[D_B[0],D_B[1],.04],o:[85,68],g:'die'}
+];
+CO.forEach(c=>{
+ c.el=document.createElement('div');c.el.className='co';c.el.style.setProperty('--c',c.c);c.el.textContent=c.t;
+ c.line=document.createElementNS(NS,'line');c.line.setAttribute('stroke',c.c);c.line.setAttribute('stroke-width','1.6');
+ c.dot=document.createElementNS(NS,'circle');c.dot.setAttribute('r','3.5');c.dot.setAttribute('fill',c.c);
+ svg.append(c.line,c.dot);$('callouts').appendChild(c.el);c.localAnchor=new THREE.Vector3(...c.a);
+});
+
+const _worldAnchor=new THREE.Vector3();
+const _proj=new THREE.Vector3();
+const _dieWorld=new THREE.Vector3();
+const DIE_LOCAL=new THREE.Vector3(DIE[0],DIE[1],.03);
+let dieDist=99, arTargetVisible=false;
+
+function calloutVisible(g){
+ if(!showLabels) return false;
+ if(arMode && !arTargetVisible) return false;
+ if(g==='leg') return true;
+ if(g==='case') return !opened&&!transparent;
+ if(!(opened||transparent)) return false;
+ return g==='die'?dieDist<4.5:dieDist>=4.5;
+}
+
+function updateCallouts(activeCam){
+ const w=VW(),h=VH(),k=w<680?.58:1;
+ root.updateMatrixWorld(true);
+ _dieWorld.copy(DIE_LOCAL).applyMatrix4(root.matrixWorld);
+ dieDist=arMode?99:activeCam.position.distanceTo(_dieWorld);
+
+ for(const c of CO){
+  const show=calloutVisible(c.g);
+  c.el.style.display=c.line.style.display=c.dot.style.display=show?'':'none';
+  if(!show) continue;
+
+  _worldAnchor.copy(c.localAnchor).applyMatrix4(root.matrixWorld);
+  _proj.copy(_worldAnchor).project(activeCam);
+  if(_proj.z>1 || _proj.z<-1){
+    c.el.style.display=c.line.style.display=c.dot.style.display='none';
+    continue;
+  }
+
+  const ax=(_proj.x*.5+.5)*w;
+  const ay=(-_proj.y*.5+.5)*h;
+  const lx=Math.max(66,Math.min(w-66,ax+c.o[0]*k));
+  const ly=Math.max(62,Math.min(h-72,ay+c.o[1]*k));
+
+  c.el.style.transform=`translate(${lx}px,${ly}px) translate(-50%,-50%)`;
+  c.line.setAttribute('x1',ax);c.line.setAttribute('y1',ay);
+  c.line.setAttribute('x2',lx);c.line.setAttribute('y2',ly);
+  c.dot.setAttribute('cx',ax);c.dot.setAttribute('cy',ay);
+ }
+}
+
+// ================= Animasi kamera (zoom die) =================
+let fly=null;
+function flyTo(pos,tgt){fly={p0:camera.position.clone(),t0:controls.target.clone(),p1:new THREE.Vector3(...pos),t1:new THREE.Vector3(...tgt),k:0};}
+controls.addEventListener('start',()=>{fly=null;});
+
+// ================= State & UI =================
+let opened=false,transparent=false,flow=false,showLabels=true,zoomed=false,arMode=false;
+let lidAngle=0,lidTarget=0;
+const OPEN_ANGLE=-2.3;
+const setStatus=t=>{$('status').textContent='● '+t;$('status').style.color='';};
+function updateMode(){$('modeLabel').textContent=`Tampilan: ${opened?'casing terbuka':'casing tertutup'}${transparent?' · transparan':''}${flow?' · arus aktif':''}`;}
+
+function setOpen(v){
+ opened=v;lidTarget=v?OPEN_ANGLE:0;
+ $('open').classList.toggle('active',v);
+ $('open').textContent=v?'⇔ Tutup casing':'⇔ Bedah casing';
+ setStatus(v?'Casing terbuka — chip, kawat emas, dan lapisan epoxy terlihat':'Casing tertutup');updateMode();
+}
+function setTransparent(v){
+ transparent=v;const i=v?1:0;
+ solid.material=MATS.solid[i];shell.material=MATS.shell[i];lid.material=MATS.lid[i];
+ printSolid.visible=printLid.visible=!v;
+ $('transparent').classList.toggle('active',v);
+ setStatus(v?'Mode transparansi aktif':'Mode transparansi nonaktif');updateMode();
+}
+function setFlow(v){
+ flow=v;currentGroup.visible=v;$('current').classList.toggle('active',v);
+ setStatus(v?'Arus PNP (simbolik): Emitter → Collector, arus basis keluar dari Base':'Visualisasi arus berhenti');updateMode();
+}
+function setZoom(v){
+ if(arMode) return;
+ zoomed=v;$('zoom').classList.toggle('active',v);$('zoom').textContent=v?'↩ Kembali':'🔍 Zoom die';
+ if(v){setOpen(true);flyTo([.9,4.75,2.4],[DIE[0],DIE[1],.03]);setStatus('Zoom chip silikon — Emitter, Base, Collector');}
+ else{flyTo(HOME_CAM,HOME_TGT);setStatus('Kembali ke tampilan awal');}
+}
+
+$('open').onclick=()=>{if(opened&&zoomed)setZoom(false);setOpen(!opened);};
+$('transparent').onclick=()=>setTransparent(!transparent);
+$('current').onclick=()=>setFlow(!flow);
+$('zoom').onclick=()=>setZoom(!zoomed);
+$('labels').onclick=()=>{showLabels=!showLabels;$('labels').textContent='Label: '+(showLabels?'ON':'OFF');};
+$('reset').onclick=()=>{
+ if(arMode){
+   resetArTransform();
+   setStatus('Rotasi & skala AR direset');
+ } else {
+   fly=null;camera.position.set(...HOME_CAM);controls.target.set(...HOME_TGT);controls.update();
+   zoomed=false;$('zoom').classList.remove('active');$('zoom').textContent='🔍 Zoom die';
+   setStatus('Tampilan direset');
+ }
+ setOpen(false);setTransparent(false);setFlow(false);
+};
+
+// ================= Integrasi WebAR (MindAR) + Kalibrasi Rotasi XYZ =================
+let mindarThree=null;
+const arRot={x:0,y:0,z:0,scale:100};
+
+function applyArTransform(){
+ arPivot.rotation.set(
+   THREE.MathUtils.degToRad(arRot.x),
+   THREE.MathUtils.degToRad(arRot.y),
+   THREE.MathUtils.degToRad(arRot.z)
+ );
+ const s=0.22*(arRot.scale/100);
+ arPivot.scale.setScalar(s);
+}
+
+function resetArTransform(){
+ arRot.x=0; arRot.y=0; arRot.z=0; arRot.scale=100;
+ $('rotX').value=0; $('rotXVal').textContent='0°';
+ $('rotY').value=0; $('rotYVal').textContent='0°';
+ $('rotZ').value=0; $('rotZVal').textContent='0°';
+ $('arScale').value=100; $('arScaleVal').textContent='100%';
+ if(arMode) applyArTransform();
+}
+
+['X','Y','Z'].forEach(ax=>{
+ const k=ax.toLowerCase();
+ $('rot'+ax).oninput=e=>{
+   arRot[k]=Number(e.target.value);
+   $('rot'+ax+'Val').textContent=arRot[k]+'°';
+   if(arMode) applyArTransform();
+ };
+});
+$('arScale').oninput=e=>{
+ arRot.scale=Number(e.target.value);
+ $('arScaleVal').textContent=arRot.scale+'%';
+ if(arMode) applyArTransform();
+};
+$('resetRot').onclick=resetArTransform;
+
+async function resolveMindFile(){
+ for(const name of ['./targets.mind','./target.mind']){
+   try{
+     const r=await fetch(name,{method:'HEAD'});
+     if(r.ok) return name;
+   }catch(_){}
+ }
+ return './targets.mind';
+}
+
+async function startAR(){
+ try{
+   if(zoomed){ zoomed=false; $('zoom').classList.remove('active'); $('zoom').textContent='🔍 Zoom die'; }
+   $('arHint').hidden=false;
+   $('arHint').textContent='Memuat kamera WebAR & targets.mind…';
+   setStatus('Menginisialisasi kamera WebAR…');
+
+   const targetPath=await resolveMindFile();
+   const {MindARThree}=await import('mindar-image-three');
+   mindarThree=new MindARThree({
+     container:host,
+     imageTargetSrc:targetPath,
+     uiLoading:'no',
+     uiScanning:'no',
+     uiError:'no'
+   });
+
+   const {renderer:arRenderer,scene:arScene,camera:arCamera}=mindarThree;
+   arRenderer.outputColorSpace=THREE.SRGBColorSpace;
+   arRenderer.toneMapping=THREE.ACESFilmicToneMapping;
+   arRenderer.toneMappingExposure=1.05;
+   arRenderer.localClippingEnabled=true;
+   if(envTex) arScene.environment=envTex;
+
+   arScene.add(new THREE.HemisphereLight(0xbad9ff,0x172235,1.1));
+   const arKey=new THREE.DirectionalLight(0xffffff,2.5);
+   arKey.position.set(3,6,5);
+   arScene.add(arKey);
+   const arRim=new THREE.DirectionalLight(0x4abaff,1.8);
+   arRim.position.set(-4,3,-4);
+   arScene.add(arRim);
+
+   const anchor=mindarThree.addAnchor(0);
+   anchor.group.add(arPivot);
+
+   root.position.set(0,-2.1,0);
+   applyArTransform();
+
+   anchor.onTargetFound=()=>{
+     arTargetVisible=true;
+     $('arHint').textContent='Marker terdeteksi! Atur arah model pada panel ROTASI MODEL AR.';
+     setStatus('AR aktif — marker terdeteksi');
+   };
+   anchor.onTargetLost=()=>{
+     arTargetVisible=false;
+     $('arHint').textContent='Arahkan kamera ke Target Marker QR Transistor PNP';
+     setStatus('AR aktif — mencari marker…');
+   };
+
+   await mindarThree.start();
+
+   arMode=true;
+   arTargetVisible=false;
+   renderer.domElement.style.display='none';
+   $('arPanel').hidden=false;
+   $('zoom').disabled=true;
+   $('modeTag').textContent='MODE WEBAR AKTIF';
+   $('arBtn').textContent='✕ Kembali 3D';
+   $('arBtn').classList.add('active');
+   $('hint').textContent='Arahkan kamera ke marker QR · Gunakan panel kanan untuk rotasi XYZ';
+
+   arRenderer.setAnimationLoop(()=>{
+     const dt=Math.min(clock.getDelta(),.1), time=clock.elapsedTime;
+     arScene.updateMatrixWorld(true);
+     stepSimulation(dt,time);
+     arRenderer.render(arScene,arCamera);
+     updateCallouts(arCamera);
+   });
+ }catch(err){
+   console.error('[BC557 AR]',err);
+   $('arHint').textContent='Gagal memuat AR: pastikan file targets.mind ada di folder yang sama & izin kamera aktif.';
+   setStatus('Gagal memulai WebAR');
+ }
+}
+
+function stopAR(){
+ if(mindarThree){
+   mindarThree.stop();
+   mindarThree.renderer.setAnimationLoop(null);
+   host.querySelectorAll('video').forEach(v=>v.remove());
+   host.querySelectorAll('canvas').forEach(c=>{if(c!==renderer.domElement) c.remove();});
+   mindarThree=null;
+ }
+ arMode=false;
+ arTargetVisible=false;
+ scene.add(arPivot);
+ arPivot.scale.setScalar(1);
+ arPivot.rotation.set(0,0,0);
+ root.position.set(0,0,0);
+
+ renderer.domElement.style.display='block';
+ $('arPanel').hidden=true;
+ $('arHint').hidden=true;
+ $('zoom').disabled=false;
+ $('modeTag').textContent='MODE PEMBELAJARAN 3D';
+ $('arBtn').textContent='⌖ Mulai AR';
+ $('arBtn').classList.remove('active');
+ $('hint').textContent='Drag: putar · Scroll/pinch: zoom · Geser dua jari: pan';
+ setStatus('Kembali ke mode 3D');
+}
+
+$('arBtn').onclick=()=>{ if(arMode) stopAR(); else startAR(); };
+
+// ================= Simulasi & Loop Render =================
+function stepSimulation(dt,time){
+ lidAngle+=(lidTarget-lidAngle)*Math.min(1,dt*6);
+ if(Math.abs(lidTarget-lidAngle)<.0008) lidAngle=lidTarget;
+ lidPivot.rotation.y=lidAngle;
+
+ const split=opened||lidAngle!==0;
+ solid.visible=!split;
+ shell.visible=split;
+ lidPivot.visible=split;
+ ring.visible=split;
+ gel.visible=split;
+
+ shell.updateMatrixWorld(true);
+ shellPlane.copy(shellPlaneLocal).applyMatrix4(shell.matrixWorld);
+
+ lidPivot.updateMatrixWorld(true);
+ lidPlane.copy(lidPlaneLocal).applyMatrix4(lid.matrixWorld);
+
+ if(flow) beads.forEach(o=>{const u=(time*.28+o.offset)%1;o.bead.position.copy(o.curve.getPointAt(u));});
+}
+
+const clock=new THREE.Clock();
+function render(){
+ requestAnimationFrame(render);
+ if(arMode) return;
+ const dt=Math.min(clock.getDelta(),.1),time=clock.elapsedTime;
+ if(fly){
+  fly.k=Math.min(1,fly.k+dt*1.5);
+  const e=fly.k<.5?2*fly.k*fly.k:1-Math.pow(-2*fly.k+2,2)/2;
+  camera.position.lerpVectors(fly.p0,fly.p1,e);controls.target.lerpVectors(fly.t0,fly.t1,e);
+  if(fly.k>=1) fly=null;
+ }
+ stepSimulation(dt,time);
+ controls.update();renderer.render(scene,camera);updateCallouts(camera);
+}
+render();
+
+new ResizeObserver(()=>{
+ if(arMode) return;
+ camera.aspect=VW()/VH();camera.updateProjectionMatrix();renderer.setSize(VW(),VH());
+}).observe(host);
+
+renderer.domElement.addEventListener('webglcontextlost',e=>{
+ e.preventDefault();
+ window.__labFail&&window.__labFail('Konteks WebGL hilang','<p>GPU/browser menghentikan konteks grafis. Muat ulang halaman.</p>');
+});
+
+['reset','transparent','current','open','zoom','labels','arBtn'].forEach(id=>$(id).disabled=false);
+$('overlay').hidden=true;
+setStatus('Siap dijelajahi');
+window.__labReady=true;
+</script>
+</body>
+</html>
